@@ -107,6 +107,43 @@ In a first test on the smaller Qwen3 0.6B, 200 training steps (25 minutes on a
 4-core CPU) were enough for the trained fighter to beat its own base model 2-0
 in both matches played, and to take 1 match of 3 from the bot it imitates.
 
+### The local ladder
+
+```
+cd runner
+python -m wc_runner.ladder --fighters fighters --out ladder
+python -m unittest discover tests     # bots only: needs Rust, no model, no GPU
+```
+
+This ranks every fighter folder in `fighters/` (a folder holding a
+`fighter.json`, as `train` writes) together with three built-in bots: `rule`,
+`rule:3` and `random`. Leave out `--fighters` for a bots-only ladder, which
+needs no model and finishes in under a second.
+
+- Ratings are plain Elo. Everyone starts at 1000, K is 32, and one best-of-3
+  match is one game.
+- Each entry plays 30 placement matches (`--placement`). The entry with the
+  fewest games goes next, against one of the two entries rated closest to it.
+  Sides swap on alternate matches.
+- The output folder holds `ladder.json` (ratings and every match),
+  `replays/` (one log per match) and `leaderboard.html`, which lists the
+  standings and links every match to its replay log.
+- Running the command again continues the same ladder, so a new fighter can
+  join later. `--matches N` plays N more matches after placement is done.
+- `--seed` fixes the pairings and every match, so a ladder can be repeated.
+
+When the repository has the replay viewer (`viewer/`), each match also gets a
+"watch" link. Those need a web server, because the viewer fetches the log:
+
+```
+python3 -m http.server 8000      # from the repository root
+# then open http://localhost:8000/runner/ladder/leaderboard.html
+```
+
+Thirty games at K 32 is a noisy measurement. `rule:3` beats `random` in about
+two matches of three, and a bots-only ladder puts those two in the right order
+in roughly 5 runs of 6. `rule` wins almost every match and is always first.
+
 ## Try the engine
 
 You need [Rust](https://rustup.rs).
