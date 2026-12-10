@@ -42,6 +42,9 @@ To open a log by address, add `?log=`, for example
   the thinking text if there was any. A decision shows as "still deciding"
   between those two frames.
 
+Fighters are rectangles unless a sprite skin exists for their character; see
+[skins/README.md](skins/README.md).
+
 Keys: Space plays and pauses, the left and right arrows step one frame (ten
 with Shift), Home and End jump to the start and finish.
 
@@ -81,6 +84,7 @@ prints both hashes, and exits with an error if they differ.
 | `wasm/` | A small Rust crate that wraps the engine for the browser. It has no dependencies besides the engine and does not use wasm-bindgen. |
 | `replay.js` | Loads the engine and re-simulates a log, keeping the state after every frame. |
 | `viewer.js` | Drawing, playback controls and the decision panels. |
+| `skins.js`, `skins/` | Optional sprite skins that replace the rectangles. |
 | `verify.mjs` | The command-line hash check. |
 | `index.html`, `style.css` | The page. |
 

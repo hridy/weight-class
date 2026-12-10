@@ -1,6 +1,7 @@
 // The replay viewer page. The whole match is re-simulated when a log is
 // loaded (see replay.js), so playback and scrubbing only read stored frames.
 import { loadEngine, simulate, H, F, HEADER_LEN, FIGHTER_LEN, PHASE, STATUS, MOVES } from './replay.js';
+import { loadSkin, pickCell, drawCell } from './skins.js';
 
 const $ = (id) => document.getElementById(id);
 const W = 1000;
@@ -34,6 +35,7 @@ let playing = false;
 let lastTick = 0;
 let drawnFrame = -1;
 let panelKeys = ['', ''];
+let skins = [null, null]; // sprite skins for the two fighters, when their characters have one
 
 // ---------- loading ----------
 
@@ -52,6 +54,8 @@ function prepare(log, run) {
     log,
     run,
     last: run.count - 1,
+    // Fighters start each match standing, so frame 0 gives the standing height.
+    standHeights: [0, 1].map((i) => run.frames[HEADER_LEN + i * FIGHTER_LEN + F.height]),
     hits: log.events.filter((e) => e.type === 'hit'),
     roundEnds: log.events.filter((e) => e.type === 'round_end'),
     decisions,
@@ -97,6 +101,18 @@ function loadLog(text, label) {
   panelKeys = ['', ''];
   drawTimelineBase();
   setPlaying(true);
+
+  // Sprites are optional and arrive a moment later; rectangles show until then.
+  skins = [null, null];
+  $('sprites-toggle').hidden = true;
+  const current = match;
+  Promise.all(log.characters.map(loadSkin)).then((found) => {
+    if (match !== current) return;
+    skins = found;
+    $('sprites-toggle').hidden = !found.some(Boolean);
+    $('credit').textContent = [...new Set(found.filter(Boolean).map((k) => k.def.credit).filter(Boolean))].join(' · ');
+    drawnFrame = -1;
+  });
 }
 
 async function loadUrl(url, label) {
@@ -154,6 +170,7 @@ $('play').addEventListener('click', () => setPlaying(!playing));
 $('back').addEventListener('click', () => { setPlaying(false); seek(Math.floor(pos) - 1); });
 $('fwd').addEventListener('click', () => { setPlaying(false); seek(Math.floor(pos) + 1); });
 $('boxes').addEventListener('change', () => { drawnFrame = -1; });
+$('sprites').addEventListener('change', () => { drawnFrame = -1; });
 
 window.addEventListener('keydown', (e) => {
   if (!match || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -300,7 +317,62 @@ function drawHud() {
   ctx.fillText(`round ${h(H.round)}`, W / 2, 54);
 }
 
-function drawFighter(i, scale, showBoxes) {
+// How far through its current state or attack phase fighter i is, from 0
+// to 1. The engine reports frames left; frames spent come from looking back
+// through the stored frames.
+function progress(i, frame, key) {
+  const at = (fr, k) => match.run.frames[fr * match.run.stateLen + HEADER_LEN + i * FIGHTER_LEN + k];
+  const left = at(frame, key);
+  let spent = 0;
+  while (
+    spent < 120 && frame - spent > 0 &&
+    at(frame - spent - 1, F.status) === at(frame, F.status) &&
+    at(frame - spent - 1, F.move) === at(frame, F.move) &&
+    at(frame - spent - 1, F.attackPhase) === at(frame, F.attackPhase) &&
+    at(frame - spent - 1, key) > at(frame - spent, key)
+  ) spent += 1;
+  return spent / Math.max(1, spent + left);
+}
+
+// The sprite cell for fighter i on this frame, or null to draw a rectangle.
+function spriteCell(i, frame) {
+  const skin = skins[i];
+  if (!skin || !$('sprites').checked) return null;
+  const info = { tick: frame };
+  let state;
+  const guard = f(i, F.guard);
+  switch (f(i, F.status)) {
+    case STATUS.attack:
+      state = MOVES[f(i, F.move)];
+      info.phase = ['startup', 'active', 'recovery'][f(i, F.attackPhase)];
+      info.progress = progress(i, frame, F.phaseLeft);
+      break;
+    case STATUS.hitstun:
+      state = 'hitstun';
+      info.progress = progress(i, frame, F.statusLeft);
+      break;
+    case STATUS.blockstun:
+      state = guard === 2 ? 'blockstun_low' : 'blockstun_high';
+      info.progress = progress(i, frame, F.statusLeft);
+      break;
+    case STATUS.knockdown:
+      state = f(i, F.airborne) ? 'knockdown_air' : 'knockdown_ground';
+      info.progress = f(i, F.airborne) ? 0 : progress(i, frame, F.statusLeft);
+      break;
+    default:
+      if (f(i, F.airborne)) state = f(i, F.vy) > 0 ? 'jump_rise' : 'jump_fall';
+      else if (f(i, F.landLag) > 0) state = 'landing';
+      else if (guard === 1) state = 'block_high';
+      else if (guard === 2) state = 'block_low';
+      else if (f(i, F.crouching)) state = 'crouch';
+      else if (f(i, F.walking) > 0) state = 'walk_forward';
+      else if (f(i, F.walking) < 0) state = 'walk_back';
+      else state = 'idle';
+  }
+  return pickCell(skin.def, state, info);
+}
+
+function drawFighter(i, scale, showBoxes, frame) {
   const x = f(i, F.x) * scale;
   const feet = FLOOR - f(i, F.y) * scale;
   const hw = f(i, F.halfWidth) * scale;
@@ -322,7 +394,24 @@ function drawFighter(i, scale, showBoxes) {
   ctx.translate(x, feet);
   let top = -hgt; // where the label goes
 
-  if (status === STATUS.knockdown && !airborne) {
+  const cell = spriteCell(i, frame);
+  if (cell) {
+    // The sprite stands in for the rectangle. Height always uses the
+    // standing size: the art itself shows crouching.
+    ctx.restore();
+    const standPx = match.standHeights[i] * scale;
+    drawCell(ctx, skins[i], i, cell, x, feet, standPx, facing);
+    // A small marker in the fighter's colour, so sides stay clear.
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x - 7, FLOOR + 14);
+    ctx.lineTo(x + 7, FLOOR + 14);
+    ctx.lineTo(x, FLOOR + 6);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(x, feet);
+    if (status === STATUS.knockdown && !airborne) top = -hw * 1.1;
+  } else if (status === STATUS.knockdown && !airborne) {
     // Flat on the floor.
     const len = hgt * 0.95;
     const thick = hw * 1.1;
@@ -353,8 +442,10 @@ function drawFighter(i, scale, showBoxes) {
     if (status === STATUS.hitstun || status === STATUS.knockdown) stripes(-hw, -hgt, hw * 2, hgt);
     ctx.restore();
 
+  }
+  if (!(status === STATUS.knockdown && !airborne)) {
     const guard = f(i, F.guard);
-    if (guard) {
+    if (guard && !cell) {
       const stunned = status === STATUS.blockstun;
       const gx = facing * (hw + 9);
       const [g0, g1] = guard === 1 ? [-hgt - 4, -hgt * 0.42] : [-hgt * 0.62, 0];
@@ -461,7 +552,7 @@ function drawArena(frame) {
   const showBoxes = $('boxes').checked;
   // Draw the attacker last so its hit area is never hidden.
   const order = f(0, F.status) === STATUS.attack && f(1, F.status) !== STATUS.attack ? [1, 0] : [0, 1];
-  for (const i of order) drawFighter(i, scale, showBoxes);
+  for (const i of order) drawFighter(i, scale, showBoxes, frame);
   drawSparks(frame, scale);
   drawHud();
   drawBanner(frame);
