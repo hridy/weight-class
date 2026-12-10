@@ -172,7 +172,10 @@ $('play').addEventListener('click', () => setPlaying(!playing));
 $('back').addEventListener('click', () => { setPlaying(false); seek(Math.floor(pos) - 1); });
 $('fwd').addEventListener('click', () => { setPlaying(false); seek(Math.floor(pos) + 1); });
 $('boxes').addEventListener('change', () => { drawnFrame = -1; });
-$('look').addEventListener('change', () => { drawnFrame = -1; });
+$('look').addEventListener('change', () => {
+  drawnFrame = -1;
+  $('credit').hidden = $('look').value !== 'sprites';
+});
 
 window.addEventListener('keydown', (e) => {
   if (!match || e.metaKey || e.ctrlKey || e.altKey) return;
