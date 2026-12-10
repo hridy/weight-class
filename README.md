@@ -229,5 +229,4 @@ python3 -m http.server 8000     # then open http://localhost:8000
 
 ## Next
 
-1. Shots drawn in the replay viewer, and a look for each character.
-2. Fighters trained for the new characters, and character choice on the ladder.
+1. Fighters trained for the new characters, and character choice on the ladder.

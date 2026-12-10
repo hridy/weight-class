@@ -32,6 +32,8 @@ To open a log by address, add `?log=`, for example
   lands on the far edge of the engine's hit area, so what you see reaching is
   what the engine tests. The text above each fighter names its state and the
   frames left in it.
+- Shots from a ranged character, as a bolt in the owner's colour. Each
+  character is drawn slimmer or bulkier to match its build.
 - Hit areas, when the toggle is on: a dashed box is an attack starting up, a
   solid box is an attack that can hit right now, and a dotted box is
   recovery.

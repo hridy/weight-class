@@ -13,9 +13,13 @@ export const F = {
   statusLeft: 8, move: 9, attackPhase: 10, phaseLeft: 11, hasHit: 12,
   airborne: 13, crouching: 14, guard: 15, walking: 16, landLag: 17,
   intent: 18, intentPending: 19, halfWidth: 20, height: 21,
-  reach: 22, hitLo: 23, hitHi: 24,
+  reach: 22, hitLo: 23, hitHi: 24, shoots: 25,
 };
-export const FIGHTER_LEN = 25;
+export const FIGHTER_LEN = 26;
+// One block per owner, after the two fighters.
+export const P = { alive: 0, x: 1, vx: 2, ttl: 3, halfWidth: 4, lo: 5, hi: 6 };
+export const PROJECTILE_LEN = 7;
+export const PROJECTILES_AT = HEADER_LEN + 2 * FIGHTER_LEN;
 export const PHASE = { playing: 0, intermission: 1, over: 2 };
 export const STATUS = { free: 0, attack: 1, hitstun: 2, blockstun: 3, knockdown: 4 };
 export const MOVES = ['light', 'heavy', 'low_kick', 'overhead', 'throw', 'special', 'air_kick'];
@@ -23,7 +27,10 @@ export const MOVES = ['light', 'heavy', 'low_kick', 'overhead', 'throw', 'specia
 export async function loadEngine(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
   const wc = instance.exports;
-  if (wc.wc_header_len() !== HEADER_LEN || wc.wc_fighter_len() !== FIGHTER_LEN) {
+  if (
+    wc.wc_header_len() !== HEADER_LEN || wc.wc_fighter_len() !== FIGHTER_LEN ||
+    !wc.wc_projectile_len || wc.wc_projectile_len() !== PROJECTILE_LEN
+  ) {
     throw new Error('engine.wasm and replay.js disagree about the state layout. Rebuild with ./build.sh.');
   }
   return wc;

@@ -106,6 +106,13 @@ function attackPoses(move, t) {
         reachWith(pose([0.06, 0.44], 0.35, [t.x, 0.7], [t.x, 0.52], [0.2, 0], [-0.15, 0]), 'hF'),
       ];
     case 'special':
+      if (t.x < 0.5) {
+        // A shooter: draw the rear arm back, then thrust the lead hand out.
+        return [
+          pose([-0.04, 0.46], -0.1, [0.1, 0.66], [-0.22, 0.62], [0.15, 0], [-0.16, 0]),
+          pose([0.03, 0.46], 0.2, mid, [-0.14, 0.6], [0.19, 0], [-0.16, 0]),
+        ];
+      }
       return [
         pose([-0.08, 0.34], 0.35, [0.04, 0.5], [-0.18, 0.5], [0.14, 0], [-0.2, 0]),
         reachWith(pose([0.18, 0.4], 0.75, mid, [-0.2, 0.52], [0.32, 0], [-0.3, 0]), 'hF'),

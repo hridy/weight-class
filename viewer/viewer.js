@@ -1,6 +1,8 @@
 // The replay viewer page. The whole match is re-simulated when a log is
 // loaded (see replay.js), so playback and scrubbing only read stored frames.
-import { loadEngine, simulate, H, F, HEADER_LEN, FIGHTER_LEN, PHASE, STATUS, MOVES } from './replay.js';
+import {
+  loadEngine, simulate, H, F, P, HEADER_LEN, FIGHTER_LEN, PROJECTILE_LEN, PROJECTILES_AT, PHASE, STATUS, MOVES,
+} from './replay.js';
 import { loadSkin, pickCell, drawCell } from './skins.js';
 import { poseFor, drawRig } from './rig.js';
 
@@ -390,11 +392,14 @@ function drawFigure(i, frame, x, feet, scale) {
   const { state, info } = fighterState(i, frame);
   const stand = match.standHeights[i];
   if (info.phase) {
-    info.target = {
-      x: (f(i, F.halfWidth) + f(i, F.reach)) / stand,
-      lo: f(i, F.hitLo) / stand,
-      hi: f(i, F.hitHi) / stand,
-    };
+    // A shooter has no hit area of its own: it points an arm at shot height.
+    info.target = f(i, F.shoots)
+      ? { x: 0.46, lo: 0.5, hi: 0.68 }
+      : {
+        x: (f(i, F.halfWidth) + f(i, F.reach)) / stand,
+        lo: f(i, F.hitLo) / stand,
+        hi: f(i, F.hitHi) / stand,
+      };
   }
   // A white flash for the first frames after being hit.
   let flash = 0;
@@ -495,7 +500,7 @@ function drawFighter(i, scale, showBoxes, frame) {
       ctx.fillRect(gx - gw / 2, g0, gw, g1 - g0);
     }
 
-    if (status === STATUS.attack && showBoxes) {
+    if (status === STATUS.attack && showBoxes && !f(i, F.shoots)) {
       const bx = facing * hw;
       const bw = facing * f(i, F.reach) * scale;
       const by = -f(i, F.hitHi) * scale;
@@ -538,6 +543,43 @@ function drawFighter(i, scale, showBoxes, frame) {
   ctx.fillRect(lx - tw / 2, ly - 12, tw, 16);
   ctx.fillStyle = color;
   ctx.fillText(label, lx, ly);
+}
+
+// Shots in flight: a bright bolt with a fading tail, in the owner's colour.
+function drawProjectiles(frame, scale, showBoxes) {
+  for (const owner of [0, 1]) {
+    const at = base + PROJECTILES_AT + owner * PROJECTILE_LEN;
+    const fr = match.run.frames;
+    if (!fr[at + P.alive]) continue;
+    const x = fr[at + P.x] * scale;
+    const lo = fr[at + P.lo] * scale;
+    const hi = fr[at + P.hi] * scale;
+    const hw = fr[at + P.halfWidth] * scale;
+    const dir = Math.sign(fr[at + P.vx]) || 1;
+    const y = FLOOR - (lo + hi) / 2;
+    const ry = (hi - lo) * 0.2;
+    for (let n = 4; n >= 1; n--) {
+      ctx.globalAlpha = 0.5 / n;
+      ctx.fillStyle = COLORS[owner];
+      ctx.beginPath();
+      ctx.ellipse(x - dir * n * hw * 0.9, y, hw * 1.1, ry * (1 - n * 0.15), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = COLORS[owner];
+    ctx.beginPath();
+    ctx.ellipse(x, y, hw * 1.25, ry * (1 + 0.1 * Math.sin(frame * 0.9)), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fffbe8';
+    ctx.beginPath();
+    ctx.ellipse(x + dir * hw * 0.25, y, hw * 0.7, ry * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (showBoxes) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x - hw, FLOOR - hi, hw * 2, hi - lo);
+    }
+  }
 }
 
 function drawSparks(frame, scale) {
@@ -595,6 +637,7 @@ function drawArena(frame) {
   // Draw the attacker last so its hit area is never hidden.
   const order = f(0, F.status) === STATUS.attack && f(1, F.status) !== STATUS.attack ? [1, 0] : [0, 1];
   for (const i of order) drawFighter(i, scale, showBoxes, frame);
+  drawProjectiles(frame, scale, showBoxes);
   drawSparks(frame, scale);
   drawHud();
   drawBanner(frame);

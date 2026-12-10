@@ -11,7 +11,7 @@
 
 use std::cell::UnsafeCell;
 
-use weight_class_engine::character::{character_by_name, CharacterDef};
+use weight_class_engine::character::{character_by_name, CharacterDef, MoveId};
 use weight_class_engine::sim::{Fight, FightConfig, Phase, Stance, Status, STAGE_W};
 use weight_class_engine::Action;
 
@@ -30,10 +30,17 @@ pub const HEADER: usize = 11;
 /// airborne, crouching, guard (0 none, 1 high, 2 low), walking, land_lag,
 /// intent (action index), intent_pending,
 /// half_width, body height right now,
-/// hitbox reach, hitbox y_lo, hitbox y_hi (zero when not attacking).
-pub const FIGHTER: usize = 25;
+/// hitbox reach, hitbox y_lo, hitbox y_hi (zero when not attacking, and for
+/// a move that fires a projectile, which has no hit area of its own),
+/// shoots (1 while performing a move that fires a projectile).
+pub const FIGHTER: usize = 26;
 
-const STATE_LEN: usize = HEADER + 2 * FIGHTER;
+/// Per-projectile fields, one block per owner, after the two fighters:
+/// alive, x (centre), vx, frames left, half_width, y_lo, y_hi (heights above
+/// the floor).
+pub const PROJECTILE: usize = 7;
+
+const STATE_LEN: usize = HEADER + 2 * FIGHTER + 2 * PROJECTILE;
 const TEXT_LEN: usize = 256;
 
 struct Shared {
@@ -87,6 +94,11 @@ pub extern "C" fn wc_header_len() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn wc_fighter_len() -> u32 {
     FIGHTER as u32
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn wc_projectile_len() -> u32 {
+    PROJECTILE as u32
 }
 
 /// The index of the action whose name is the first `len` bytes of the text
@@ -195,6 +207,7 @@ fn write_state() {
         let mut phase_left = 0;
         let mut has_hit = 0;
         let mut hitbox = [0, 0, 0];
+        let mut shoots = 0;
         let status = match f.status {
             Status::Free => 0,
             Status::Attack { mv, t, has_hit: h } => {
@@ -212,7 +225,11 @@ fn write_state() {
                     attack_phase = 2;
                     phase_left = (m.total() - t) as i32;
                 }
-                hitbox = [m.range, m.y_lo, m.y_hi];
+                if mv == MoveId::Special && c.projectile.is_some() {
+                    shoots = 1;
+                } else {
+                    hitbox = [m.range, m.y_lo, m.y_hi];
+                }
                 1
             }
             Status::Hitstun(n) => {
@@ -260,8 +277,18 @@ fn write_state() {
             hitbox[0],
             hitbox[1],
             hitbox[2],
+            shoots,
         ];
         let at = HEADER + i * FIGHTER;
         out[at..at + FIGHTER].copy_from_slice(&fields);
+    }
+
+    for owner in 0..2 {
+        let at = HEADER + 2 * FIGHTER + owner * PROJECTILE;
+        let fields: [i32; PROJECTILE] = match (fight.projectiles[owner], fight.chars[owner].projectile) {
+            (Some(p), Some(def)) => [1, p.x, p.vx, p.ttl as i32, def.half_width, def.y_lo, def.y_hi],
+            _ => [0; PROJECTILE],
+        };
+        out[at..at + PROJECTILE].copy_from_slice(&fields);
     }
 }
