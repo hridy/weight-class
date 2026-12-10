@@ -403,7 +403,7 @@ function drawFigure(i, frame, x, feet, scale) {
     for (const e of match.hits) if (e.attacker !== i && frame - e.frame >= 0 && frame - e.frame < 5) flash = 0.8;
   }
   const shake = state === 'hitstun' && info.progress < 0.3 ? (frame % 2 ? 2 : -2) : 0;
-  drawRig(ctx, poseFor(state, info), x + shake, feet, stand * scale, f(i, F.facing), { color: COLORS[i], flash, tick: frame + i * 20 });
+  drawRig(ctx, poseFor(state, info), x + shake, feet, stand * scale, f(i, F.facing), { color: COLORS[i], flash, tick: frame + i * 20, character: match.log.characters[i] });
 }
 
 function drawFighter(i, scale, showBoxes, frame) {

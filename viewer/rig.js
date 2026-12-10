@@ -20,6 +20,10 @@ const BUILD = {
   thigh: 0.26,
   shin: 0.26,
 };
+// How thick each character is drawn, relative to the brawler. Height and
+// reach come from the engine, so this is the only per-character art setting.
+const BULK = { brawler: 1, duelist: 0.82, grappler: 1.35, slinger: 0.92 };
+
 const ARM = BUILD.upperArm + BUILD.foreArm;
 const LEG = BUILD.thigh + BUILD.shin;
 
@@ -208,11 +212,13 @@ function blob(ctx, at, rx, ry, color, angle = 0) {
 
 // Draws the figure with its feet at (x, feetY) on screen.
 //   standPx: standing height in pixels. facing: +1 or -1.
-//   look: { color, flash } where flash (0..1) whitens the figure on a hit.
+//   look: { color, flash, character } where flash (0..1) whitens the figure
+//   on a hit and character picks how bulky it is drawn.
 export function drawRig(ctx, p, x, feetY, standPx, facing, look) {
   const body = look.flash ? shade(look.color, look.flash) : look.color;
   const far = shade(look.color, -0.42);
   const trim = look.flash ? '#ffffff' : '#f3ecdc';
+  const k = BULK[look.character] || 1;
   const sh = shoulder(p);
   const headAngle = p.lean + p.tilt;
   const headAt = [
@@ -231,21 +237,21 @@ export function drawRig(ctx, p, x, feetY, standPx, facing, look) {
 
   const boot = (foot, color) => blob(ctx, [foot[0] + 0.025, foot[1] - 0.008], 0.06, 0.03, color);
   // Rear arm and leg first, in a darker shade, so depth reads.
-  limb(ctx, [sh, elbowB, handB], 0.062, far);
-  blob(ctx, handB, 0.043, 0.043, shade('#f3ecdc', -0.25));
-  limb(ctx, [p.hip, kneeB, footB], 0.082, far);
+  limb(ctx, [sh, elbowB, handB], 0.062 * k, far);
+  blob(ctx, handB, 0.043 * k, 0.043 * k, shade('#f3ecdc', -0.25));
+  limb(ctx, [p.hip, kneeB, footB], 0.082 * k, far);
   boot(footB, shade('#f3ecdc', -0.3));
 
   // Torso, with a belt at the hips.
-  limb(ctx, [p.hip, sh], 0.17, body);
+  limb(ctx, [p.hip, sh], 0.17 * k, body);
   const beltDir = [Math.cos(p.lean), -Math.sin(p.lean)];
   const beltAt = [p.hip[0] + 0.03 * Math.sin(p.lean), p.hip[1] + 0.03 * Math.cos(p.lean)];
   ctx.strokeStyle = INK;
   ctx.lineWidth = 0.035;
   ctx.lineCap = 'butt';
   ctx.beginPath();
-  ctx.moveTo(beltAt[0] - beltDir[0] * 0.085, beltAt[1] - beltDir[1] * 0.085);
-  ctx.lineTo(beltAt[0] + beltDir[0] * 0.085, beltAt[1] + beltDir[1] * 0.085);
+  ctx.moveTo(beltAt[0] - beltDir[0] * 0.085 * k, beltAt[1] - beltDir[1] * 0.085 * k);
+  ctx.lineTo(beltAt[0] + beltDir[0] * 0.085 * k, beltAt[1] + beltDir[1] * 0.085 * k);
   ctx.stroke();
 
   // Head, with a headband whose tail trails behind.
@@ -277,9 +283,9 @@ export function drawRig(ctx, p, x, feetY, standPx, facing, look) {
   ctx.fill();
 
   // Lead leg and arm on top.
-  limb(ctx, [p.hip, kneeF, footF], 0.086, body);
+  limb(ctx, [p.hip, kneeF, footF], 0.086 * k, body);
   boot(footF, trim);
-  limb(ctx, [sh, elbowF, handF], 0.066, body);
-  blob(ctx, handF, 0.046, 0.046, trim);
+  limb(ctx, [sh, elbowF, handF], 0.066 * k, body);
+  blob(ctx, handF, 0.046 * k, 0.046 * k, trim);
   ctx.restore();
 }
