@@ -21,6 +21,9 @@ def load_side(spec):
         return spec, None
     config = json.loads(Path(spec).read_text())
     config.setdefault("name", Path(spec).stem)
+    if config.get("adapter"):
+        # Adapter paths are relative to the fighter file.
+        config["adapter"] = str((Path(spec).parent / config["adapter"]).resolve())
     return "external", config
 
 
@@ -65,6 +68,8 @@ def main(argv=None):
                 think_tokens=config.get("think_tokens", 0),
                 temperature=config.get("temperature", 0.7),
                 seed=args.seed * 2 + i,
+                adapter=config.get("adapter"),
+                include_rules=config.get("include_rules", True),
             )
 
         stats = [{"decisions": 0, "tokens": 0, "seconds": 0.0, "actions": Counter()} for _ in range(2)]
