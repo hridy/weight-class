@@ -1,0 +1,7 @@
+{
+  "name": "thinker",
+  "model": "Qwen/Qwen3-1.7B",
+  "prompt": "Punish attacks that are recovering. Block what you see coming. Do not stand idle.",
+  "think_tokens": 12,
+  "temperature": 0.7
+}

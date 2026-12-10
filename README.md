@@ -45,6 +45,7 @@ A Rust library with no dependencies and integer-only maths.
 | `src/runner.rs` | The token clock and the match loop. |
 | `src/bots.rs` | Scripted test fighters. |
 | `src/replay.rs` | Re-run a logged match, and write a match log as JSON. |
+| `src/bin/fight_server.rs` | Runs a match and asks another process for each decision. |
 
 Match format: health bars, best of 3 rounds, 60 second rounds, one flat stage.
 
@@ -52,7 +53,38 @@ Actions: `idle`, `walk_forward`, `walk_back`, `crouch`, `jump`, `jump_forward`,
 `jump_back`, `block_high`, `block_low`, `light`, `heavy`, `low_kick`,
 `overhead`, `throw`, `special`.
 
-## Try it
+## The model runner (`runner/`)
+
+A thin Python layer that puts a language model behind a fighter. It holds no
+game logic: the engine's `fight_server` runs the fight and asks, one line at a
+time, "here is the state, what do you do?", and the runner answers.
+
+- The action is picked by constrained decoding, so the answer is always one of
+  the 15 legal actions.
+- A fighter may think first. Every thinking token is charged to the token
+  clock. The action itself always costs one token, whatever its name.
+- A seed fixes every random choice, so a match can be repeated.
+
+A fighter is a small JSON file (see `runner/fighters/`):
+
+```json
+{"name": "thinker", "model": "Qwen/Qwen3-1.7B", "prompt": "Block what you see coming.",
+ "think_tokens": 12, "temperature": 0.7}
+```
+
+```
+cd runner
+python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt
+python -m wc_runner.play --p1 fighters/base.json --p2 rule --out replays/first.json
+python -m wc_runner.play --p1 fighters/base.json --p2 fighters/thinker.json --seed 2
+```
+
+Each side is a fighter file or a scripted bot (`rule`, `rule:N`, `random`). The
+first run downloads the model (about 4 GB for Qwen3 1.7B, Apache 2.0). It uses
+a GPU when one is present and falls back to the CPU, where a decision takes
+about a second.
+
+## Try the engine
 
 You need [Rust](https://rustup.rs).
 

@@ -15,6 +15,7 @@
 pub mod action;
 pub mod bots;
 pub mod character;
+pub mod json;
 pub mod obs;
 pub mod replay;
 pub mod rng;

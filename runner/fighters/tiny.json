@@ -1,0 +1,7 @@
+{
+  "name": "tiny",
+  "model": "Qwen/Qwen3-0.6B",
+  "prompt": "",
+  "think_tokens": 0,
+  "temperature": 0.7
+}
