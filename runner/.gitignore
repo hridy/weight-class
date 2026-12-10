@@ -4,3 +4,4 @@ __pycache__/
 replays/
 data/
 fighters/*/adapter/
+ladder/

@@ -1,0 +1,29 @@
+{
+  "credit": "Fighter art: MV Platformer Male by MoikMellah (CC0, from OpenGameArt), recoloured",
+  "images": ["fighter1.png", "fighter2.png"],
+  "frame": { "w": 32, "h": 64 },
+  "feet": { "x": 16, "y": 64 },
+  "standing_height": 44,
+  "faces": "right",
+  "animations": {
+    "idle": { "frames": [[0, 1]] },
+    "walk_forward": { "frames": [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0]], "fps": 12 },
+    "walk_back": { "frames": [[6, 0], [5, 0], [4, 0], [3, 0], [2, 0], [1, 0]], "fps": 10 },
+    "crouch": { "frames": [[9, 0]] },
+    "landing": { "frames": [[8, 0]] },
+    "block_high": { "frames": [[9, 2]] },
+    "block_low": { "frames": [[9, 3]] },
+    "jump_rise": { "frames": [[8, 1]] },
+    "jump_fall": { "frames": [[9, 1]] },
+    "hitstun": { "frames": [[2, 1], [1, 1]] },
+    "knockdown_air": { "frames": [[1, 5]] },
+    "knockdown_ground": { "frames": [[4, 5, 2], [4, 5, 2], [4, 5, 2], [4, 5, 2], [9, 0]] },
+    "light": { "startup": [[7, 2]], "active": [[8, 2]], "recovery": [[7, 2]] },
+    "heavy": { "startup": [[4, 2]], "active": [[5, 2]], "recovery": [[6, 2], [4, 2]] },
+    "low_kick": { "startup": [[4, 3]], "active": [[5, 3]], "recovery": [[4, 3]] },
+    "overhead": { "startup": [[0, 2], [1, 2]], "active": [[2, 2]], "recovery": [[3, 2]] },
+    "throw": { "startup": [[7, 2]], "active": [[5, 2]], "recovery": [[7, 2]] },
+    "special": { "startup": [[4, 2], [3, 2]], "active": [[8, 2]], "recovery": [[3, 2], [0, 1]] },
+    "air_kick": { "startup": [[4, 4]], "active": [[5, 4]], "recovery": [[5, 4]] }
+  }
+}

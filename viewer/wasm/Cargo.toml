@@ -1,0 +1,18 @@
+[package]
+name = "weight_class_viewer_wasm"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The Weight Class engine with a small C-style interface for the browser replay viewer."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+weight_class_engine = { path = "../../engine" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true
