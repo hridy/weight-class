@@ -3,7 +3,8 @@
 //! The server owns the whole fight. It talks to its parent over stdin and
 //! stdout, one JSON object per line:
 //!
-//!   out  {"type":"hello","protocol":1,"actions":[...],"rules":"..."}
+//!   out  {"type":"hello","protocol":2,"characters":["brawler","slinger"],
+//!         "actions":[...],"rules":["...","..."]}
 //!   out  {"type":"observe","fighter":0,"frame":12,"text":"..."}
 //!   in   {"action":"light","tokens":1,"thinking":null}
 //!   out  {"type":"event","frame":40,"text":"..."}
@@ -11,9 +12,11 @@
 //!
 //! Every "observe" must be answered with exactly one line before the fight
 //! continues. A side can also be played by a built-in bot, in which case no
-//! "observe" lines are sent for it.
+//! "observe" lines are sent for it. `rules` holds one text per fighter: its
+//! own move table, plus the opponent's when the characters differ.
 //!
 //!   fight_server [--p1 external|rule[:TOKENS]|random] [--p2 ...]
+//!                [--c1 CHARACTER] [--c2 CHARACTER]
 //!                [--seed N] [--out replay.json]
 //!                [--base-latency N] [--frames-per-token N]
 //!                [--round-seconds N] [--rounds-to-win N]
@@ -27,7 +30,8 @@ use weight_class_engine::bots::{RandomBot, RuleBot};
 use weight_class_engine::json::{parse_flat_object, quote, Value};
 use weight_class_engine::sim::FPS;
 use weight_class_engine::{
-    rules_text, Action, ClockConfig, Controller, Decision, Event, FightConfig, MatchSession, BRAWLER,
+    character_by_name, rules_text_vs, Action, CharacterDef, ClockConfig, Controller, Decision, Event, FightConfig,
+    MatchSession, BRAWLER,
 };
 
 enum Side {
@@ -41,14 +45,14 @@ fn fail(message: &str) -> ! {
     exit(1);
 }
 
-fn parse_side(spec: &str, seed: u64) -> Side {
+fn parse_side(spec: &str, seed: u64, me: &'static CharacterDef, opp: &'static CharacterDef) -> Side {
     let mut parts = spec.split(':');
     match parts.next() {
         Some("external") => Side::External,
         Some("random") => Side::Bot(Box::new(RandomBot::new(seed))),
         Some("rule") => {
             let tokens = parts.next().map_or(1, |t| t.parse().unwrap_or_else(|_| fail("bad rule bot token count")));
-            Side::Bot(Box::new(RuleBot::new(seed, tokens)))
+            Side::Bot(Box::new(RuleBot::for_matchup(seed, tokens, me, opp)))
         }
         _ => fail(&format!("unknown player kind: {}", spec)),
     }
@@ -80,6 +84,7 @@ fn main() {
     let mut out_path: Option<String> = None;
     let mut clock = ClockConfig::default();
     let mut cfg = FightConfig::default();
+    let mut chars: [&'static CharacterDef; 2] = [&BRAWLER, &BRAWLER];
 
     let mut i = 0;
     while i < args.len() {
@@ -89,6 +94,10 @@ fn main() {
         match flag {
             "--p1" => specs[0] = value.clone(),
             "--p2" => specs[1] = value.clone(),
+            "--c1" | "--c2" => {
+                let side = if flag == "--c1" { 0 } else { 1 };
+                chars[side] = character_by_name(value).unwrap_or_else(|| fail(&format!("unknown character: {}", value)));
+            }
             "--seed" => seed = value.parse().unwrap_or_else(|_| fail("--seed needs a number")),
             "--out" => out_path = Some(value.clone()),
             "--base-latency" => clock.base_latency = number(),
@@ -103,7 +112,10 @@ fn main() {
         i += 2;
     }
 
-    let mut sides = [parse_side(&specs[0], seed * 2 + 1), parse_side(&specs[1], seed * 2 + 2)];
+    let mut sides = [
+        parse_side(&specs[0], seed * 2 + 1, chars[0], chars[1]),
+        parse_side(&specs[1], seed * 2 + 2, chars[1], chars[0]),
+    ];
     let stdin = io::stdin();
     let mut lines = stdin.lock().lines();
     let stdout = io::stdout();
@@ -112,15 +124,17 @@ fn main() {
     let actions: Vec<String> = Action::ALL.iter().map(|a| quote(a.name())).collect();
     writeln!(
         out,
-        "{{\"type\":\"hello\",\"protocol\":1,\"character\":{},\"actions\":[{}],\"rules\":{}}}",
-        quote(BRAWLER.name),
+        "{{\"type\":\"hello\",\"protocol\":2,\"characters\":[{},{}],\"actions\":[{}],\"rules\":[{},{}]}}",
+        quote(chars[0].name),
+        quote(chars[1].name),
         actions.join(","),
-        quote(&rules_text(&BRAWLER, clock.base_latency, clock.frames_per_token))
+        quote(&rules_text_vs(chars[0], chars[1], clock.base_latency, clock.frames_per_token)),
+        quote(&rules_text_vs(chars[1], chars[0], clock.base_latency, clock.frames_per_token))
     )
     .unwrap();
     out.flush().unwrap();
 
-    let mut session = MatchSession::new(cfg, clock, [&BRAWLER, &BRAWLER]);
+    let mut session = MatchSession::new(cfg, clock, chars);
     while !session.is_over() {
         for (i, side) in sides.iter_mut().enumerate() {
             if !session.wants_decision(i) {

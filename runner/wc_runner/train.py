@@ -35,6 +35,8 @@ def main(argv=None):
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--prompt", default="", help="the fighter's own system prompt")
     ap.add_argument("--include-rules", action="store_true", help="keep the full rules text in the prompt")
+    ap.add_argument("--character", default="brawler", help="the character the data was recorded for")
+    ap.add_argument("--opponent", help="the opponent's character, for the rules text (default: the same)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device")
     args = ap.parse_args(argv)
@@ -46,8 +48,9 @@ def main(argv=None):
     torch.manual_seed(args.seed)
     device = args.device or pick_device()
 
-    with FightServer("rule", "rule") as server:
-        rules = server.hello["rules"]
+    matchup = {"c1": args.character, "c2": args.opponent or args.character}
+    with FightServer("rule", "rule", options=matchup) as server:
+        rules = server.hello["rules"][0]
 
     examples = [json.loads(line) for line in Path(args.data).read_text().splitlines() if line.strip()]
     random.shuffle(examples)
@@ -115,6 +118,7 @@ def main(argv=None):
     fighter = {
         "name": out.name,
         "model": args.model,
+        "character": args.character,
         "adapter": "adapter",
         "prompt": args.prompt,
         "include_rules": args.include_rules,

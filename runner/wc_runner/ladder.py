@@ -110,10 +110,12 @@ class Arena:
         """`sources` are the two sides, each a bot spec or a fighter file
         path. Returns the fight server's result message."""
         sides = [load_side(source) for source in sources]
-        with FightServer(
-            sides[0][0], sides[1][0], seed=seed, out=out, options=self.options, server=self.server
-        ) as server:
-            brains = [self._brain(config, server.hello, seed * 2 + i) for i, (_, config) in enumerate(sides)]
+        # A fighter file may name its character; bots and the rest play the brawler.
+        options = dict(self.options)
+        for flag, (_, config) in zip(("c1", "c2"), sides):
+            options.setdefault(flag, (config or {}).get("character"))
+        with FightServer(sides[0][0], sides[1][0], seed=seed, out=out, options=options, server=self.server) as server:
+            brains = [self._brain(config, server.hello, i, seed * 2 + i) for i, (_, config) in enumerate(sides)]
             for message in server.messages():
                 if message["type"] == "observe":
                     choice = brains[message["fighter"]].decide(message["text"])
@@ -122,7 +124,7 @@ class Arena:
                     return message
         raise RuntimeError("the fight server stopped before the match ended")
 
-    def _brain(self, config, hello, seed):
+    def _brain(self, config, hello, side, seed):
         if config is None:
             return None
         from .brain import Brain, LoadedModel  # imported late: loading torch is slow
@@ -130,7 +132,7 @@ class Arena:
         lm = LoadedModel.get(config["model"], self.device)
         return Brain(
             lm,
-            hello["rules"],
+            hello["rules"][side],
             hello["actions"],
             prompt=config.get("prompt", ""),
             think_tokens=config.get("think_tokens", 0),

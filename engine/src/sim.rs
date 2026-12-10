@@ -77,6 +77,18 @@ impl Fighter {
     }
 }
 
+/// A shot in flight. Its size and damage come from the owner's
+/// `CharacterDef::projectile`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Projectile {
+    /// Centre.
+    pub x: i32,
+    /// Movement per frame; the sign is the direction of travel.
+    pub vx: i32,
+    /// Frames left before it fades.
+    pub ttl: u16,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FightConfig {
     /// Round length in frames.
@@ -122,6 +134,9 @@ pub struct Fight {
     pub cfg: FightConfig,
     pub chars: [&'static CharacterDef; 2],
     pub fighters: [Fighter; 2],
+    /// The shot each fighter has in flight, indexed by owner. A fighter can
+    /// have one out at a time.
+    pub projectiles: [Option<Projectile>; 2],
     /// Frames since the match began, including intermissions.
     pub frame: u32,
     /// Current round, starting at 1.
@@ -149,6 +164,7 @@ impl Fight {
             cfg,
             chars,
             fighters,
+            projectiles: [None, None],
             frame: 0,
             round: 1,
             round_frame: 0,
@@ -293,6 +309,15 @@ impl Fight {
                 if m.advance != 0 && t >= m.advance_from && t < m.startup + m.active {
                     f.x += f.facing * m.advance;
                 }
+                if let (MoveId::Special, Some(p)) = (mv, c.projectile) {
+                    if t == m.startup && self.projectiles[i].is_none() {
+                        self.projectiles[i] = Some(Projectile {
+                            x: f.x + f.facing * (c.half_width + p.half_width),
+                            vx: f.facing * p.speed,
+                            ttl: p.lifetime,
+                        });
+                    }
+                }
             }
             Status::Hitstun(_) | Status::Knockdown(_) => {}
         }
@@ -327,6 +352,69 @@ impl Fight {
             }
         }
         self.separate_bodies();
+        self.move_projectiles();
+    }
+
+    fn move_projectiles(&mut self) {
+        let before = [self.projectiles[0].map(|p| p.x), self.projectiles[1].map(|p| p.x)];
+        for slot in self.projectiles.iter_mut() {
+            if let Some(p) = slot {
+                p.x += p.vx;
+                p.ttl = p.ttl.saturating_sub(1);
+                if p.ttl == 0 || p.x < 0 || p.x > STAGE_W {
+                    *slot = None;
+                }
+            }
+        }
+        // Two shots that meet cancel each other.
+        if let ([Some(a), Some(b)], [Some(a0), Some(b0)]) = (self.projectiles, before) {
+            let width = self.projectile_half_width(0) + self.projectile_half_width(1);
+            let crossed = (a0 - b0).signum() != (a.x - b.x).signum();
+            if (a.x - b.x).abs() <= width || crossed {
+                self.projectiles = [None, None];
+            }
+        }
+    }
+
+    fn projectile_half_width(&self, owner: usize) -> i32 {
+        self.chars[owner].projectile.map_or(0, |p| p.half_width)
+    }
+
+    /// What fighter `owner`'s shot does to the other fighter this frame.
+    fn check_projectile(&self, owner: usize, p: &Projectile) -> Option<Outcome> {
+        let pd = self.chars[owner].projectile?;
+        let d = 1 - owner;
+        let def = &self.fighters[d];
+        if matches!(def.status, Status::Knockdown(_)) {
+            return None;
+        }
+        if (p.x - def.x).abs() > pd.half_width + self.chars[d].half_width {
+            return None;
+        }
+        let height = if def.crouching { self.chars[d].crouch_h } else { self.chars[d].stand_h };
+        if !(pd.y_lo < def.y + height && def.y < pd.y_hi) {
+            return None;
+        }
+        let can_block = !def.airborne && matches!(def.status, Status::Free | Status::Blockstun(_));
+        Some(if can_block && def.guard.is_some() {
+            Outcome {
+                mv: MoveId::Special,
+                blocked: true,
+                damage: pd.chip,
+                stun: pd.blockstun,
+                knockdown: false,
+                push: pd.pushback,
+            }
+        } else {
+            Outcome {
+                mv: MoveId::Special,
+                blocked: false,
+                damage: pd.damage,
+                stun: pd.hitstun,
+                knockdown: def.airborne,
+                push: pd.pushback,
+            }
+        })
     }
 
     fn clamp_to_stage(&mut self, i: usize) {
@@ -432,40 +520,63 @@ impl Fight {
             let d = 1 - a;
             if let Status::Attack { mv, t, has_hit: false } = self.fighters[a].status {
                 let m = self.chars[a].mv(mv);
-                if t >= m.startup && t < m.startup + m.active {
+                // A ranged character's special fires a shot and has no
+                // hit of its own.
+                let fires = mv == MoveId::Special && self.chars[a].projectile.is_some();
+                if !fires && t >= m.startup && t < m.startup + m.active {
                     outcomes[d] = self.check_hit(a, d, m);
                 }
             }
         }
+        let mut struck = [false, false];
         for d in 0..2 {
             let a = 1 - d;
             let Some(o) = outcomes[d].take() else { continue };
             if let Status::Attack { mv, t, .. } = self.fighters[a].status {
                 self.fighters[a].status = Status::Attack { mv, t, has_hit: true };
             }
+            struck[d] = true;
             let away = self.fighters[a].facing;
-            let def = &mut self.fighters[d];
-            if o.blocked {
-                // Chip damage cannot finish a round.
-                def.hp = (def.hp - o.damage).max(1.min(def.hp));
-                def.status = Status::Blockstun(o.stun);
-            } else {
-                def.hp -= o.damage;
-                def.crouching = false;
-                def.guard = None;
-                if o.knockdown {
-                    def.status = Status::Knockdown(KNOCKDOWN_FRAMES);
-                    if def.airborne {
-                        def.vx = away * 40;
-                        def.vy = def.vy.max(80);
-                    }
-                } else {
-                    def.status = Status::Hitstun(o.stun);
-                }
-            }
-            def.kb = away * o.push;
-            events.push(Event::Hit { attacker: a, mv: o.mv, blocked: o.blocked, damage: o.damage });
+            self.apply_outcome(a, o, away, events);
         }
+        // Shots land after strikes. A fighter struck this frame is not also
+        // hit by a shot; the shot stays and can connect on the next frame.
+        for owner in 0..2 {
+            let Some(p) = self.projectiles[owner] else { continue };
+            if struck[1 - owner] {
+                continue;
+            }
+            if let Some(o) = self.check_projectile(owner, &p) {
+                self.projectiles[owner] = None;
+                self.apply_outcome(owner, o, p.vx.signum(), events);
+            }
+        }
+    }
+
+    /// Apply a hit or a block to the fighter opposite `attacker`. `away`
+    /// is the direction the defender is pushed.
+    fn apply_outcome(&mut self, attacker: usize, o: Outcome, away: i32, events: &mut Vec<Event>) {
+        let def = &mut self.fighters[1 - attacker];
+        if o.blocked {
+            // Chip damage cannot finish a round.
+            def.hp = (def.hp - o.damage).max(1.min(def.hp));
+            def.status = Status::Blockstun(o.stun);
+        } else {
+            def.hp -= o.damage;
+            def.crouching = false;
+            def.guard = None;
+            if o.knockdown {
+                def.status = Status::Knockdown(KNOCKDOWN_FRAMES);
+                if def.airborne {
+                    def.vx = away * 40;
+                    def.vy = def.vy.max(80);
+                }
+            } else {
+                def.status = Status::Hitstun(o.stun);
+            }
+        }
+        def.kb = away * o.push;
+        events.push(Event::Hit { attacker, mv: o.mv, blocked: o.blocked, damage: o.damage });
     }
 
     fn update_facing(&mut self) {
@@ -557,6 +668,7 @@ impl Fight {
         self.round += 1;
         self.round_frame = 0;
         self.fighters = Self::starting_fighters(&self.cfg, self.chars);
+        self.projectiles = [None, None];
         self.phase = Phase::Playing;
     }
 
@@ -596,6 +708,16 @@ impl Fight {
             mix(f.airborne as i64 | (f.crouching as i64) << 1 | (f.intent_pending as i64) << 2 | (f.air_attack_used as i64) << 3);
             mix(f.intent as i64);
             mix(f.land_lag as i64);
+        }
+        // Only shots in flight are mixed in, so a fight without any keeps
+        // the hash it had before projectiles existed.
+        for (owner, p) in self.projectiles.iter().enumerate() {
+            if let Some(p) = p {
+                mix(77 + owner as i64);
+                mix(p.x as i64);
+                mix(p.vx as i64);
+                mix(p.ttl as i64);
+            }
         }
         h
     }

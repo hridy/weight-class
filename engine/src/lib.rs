@@ -23,7 +23,10 @@ pub mod runner;
 pub mod sim;
 
 pub use action::Action;
-pub use character::{CharacterDef, Guard, MoveDef, MoveId, BRAWLER};
-pub use obs::{observe, rules_text, Observation};
+pub use character::{
+    character_by_name, CharacterDef, Guard, MoveDef, MoveId, ProjectileDef, ALL_CHARACTERS, BRAWLER, DUELIST, GRAPPLER,
+    SLINGER,
+};
+pub use obs::{observe, rules_text, rules_text_vs, Observation};
 pub use runner::{run_match, ClockConfig, Controller, Decision, MatchLog, MatchSession};
-pub use sim::{Event, Fight, FightConfig, Fighter, Phase, Stance, Status};
+pub use sim::{Event, Fight, FightConfig, Fighter, Phase, Projectile, Stance, Status};
