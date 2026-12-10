@@ -6,7 +6,8 @@
 //
 // skin.json:
 // {
-//   "image": "sheet.png",
+//   "images": ["fighter1.png", "fighter2.png"],   one sheet per side, or
+//   "image": "sheet.png",               one sheet, hue-shifted for fighter 2
 //   "credit": "Name of the art and its licence",
 //   "frame": { "w": 32, "h": 64 },      size of one cell in the sheet
 //   "feet": { "x": 16, "y": 64 },        where the feet are inside a cell
@@ -14,6 +15,7 @@
 //   "faces": "right",                    which way the art faces
 //   "animations": {
 //     "idle":  { "frames": [[0, 0]], "fps": 6 },      cells as [column, row]
+//     "knockdown_ground": { "frames": [[4, 5, 2]] },  a third number: cells wide
 //     "walk_forward": { "frames": [[1, 0], [2, 0]], "fps": 10 },
 //     "light": { "startup": [[0, 2]], "active": [[1, 2]], "recovery": [[0, 2]] }
 //   }
@@ -92,6 +94,9 @@ export function loadSkin(character) {
         const res = await fetch(dir + 'skin.json');
         if (!res.ok) return null;
         const def = await res.json();
+        if (def.images) {
+          return { def, sheets: await Promise.all(def.images.slice(0, 2).map((name) => loadImage(dir + name))) };
+        }
         const img = await loadImage(dir + def.image);
         return { def, sheets: [img, hueShifted(img, def.second_fighter_hue ?? 150)] };
       } catch (err) {
@@ -138,10 +143,13 @@ export function drawCell(ctx, skin, fighter, cell, x, feetY, standPx, facing) {
   ctx.imageSmoothingEnabled = false;
   ctx.translate(x, feetY);
   ctx.scale(flip ? -scale : scale, scale);
+  // A cell that is several cells wide is centred on the fighter.
+  const span = cell[2] || 1;
+  const w = def.frame.w * span;
   ctx.drawImage(
     sheets[fighter],
-    cell[0] * def.frame.w, cell[1] * def.frame.h, def.frame.w, def.frame.h,
-    -def.feet.x, -def.feet.y, def.frame.w, def.frame.h,
+    cell[0] * def.frame.w, cell[1] * def.frame.h, w, def.frame.h,
+    span > 1 ? -w / 2 : -def.feet.x, -def.feet.y, w, def.frame.h,
   );
   ctx.restore();
 }

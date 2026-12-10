@@ -470,7 +470,8 @@ function drawFighter(i, scale, showBoxes, frame) {
         ctx.strokeStyle = TEXT;
       } else if (phase === 1) {
         ctx.fillStyle = f(i, F.hasHit) ? color : '#fff3c4';
-        ctx.globalAlpha = f(i, F.hasHit) ? 0.45 : 0.9;
+        // Lighter over a sprite, so the art stays visible underneath.
+        ctx.globalAlpha = cell ? 0.4 : f(i, F.hasHit) ? 0.45 : 0.9;
         ctx.fillRect(rx, by, Math.abs(bw), bh);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = '#ffffff';
