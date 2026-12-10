@@ -65,6 +65,18 @@ cargo run --release --bin demo -- rules         # the rules text a model is give
 cargo run --release --bin demo -- replay out.json
 ```
 
+## Replay viewer (`viewer/`)
+
+A browser page that plays back a match log. It re-runs the recorded inputs
+through this same engine, compiled to WebAssembly, and checks that it ends on
+the same state hash as the log. See [viewer/README.md](viewer/README.md).
+
+```
+cd viewer
+./build.sh
+python3 -m http.server 8000     # then open http://localhost:8000
+```
+
 ## Next
 
 1. A runner that puts a real base model behind each fighter.

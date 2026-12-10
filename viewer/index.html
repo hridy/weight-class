@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weight Class replay viewer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Weight Class <span>replay viewer</span></h1>
+  <div class="load">
+    <button id="open" type="button">Open a match log</button>
+    <button id="sample" type="button">Play the sample</button>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <span id="source"></span>
+  </div>
+  <div id="check" class="check" role="status"></div>
+</header>
+
+<main>
+  <section class="panel p0" aria-label="Fighter 1 decisions">
+    <h2><i></i><span id="name0">Fighter 1</span></h2>
+    <p class="stats" id="stats0"></p>
+    <ol class="decisions" id="decisions0"></ol>
+  </section>
+
+  <section class="stage">
+    <div class="screen">
+      <canvas id="arena" width="1000" height="440"></canvas>
+      <div id="drop" class="drop">
+        <p><strong>Drop a match log here</strong></p>
+        <p>or use the buttons above. A log is the JSON that the engine writes for a finished match.</p>
+        <p id="error" class="error"></p>
+      </div>
+    </div>
+    <canvas id="timeline" width="1000" height="40" tabindex="0" role="slider" aria-label="Position in the match"></canvas>
+    <div class="controls">
+      <button id="play" type="button" disabled>Play</button>
+      <button id="back" type="button" disabled title="Back one frame (left arrow)">&#9664; frame</button>
+      <button id="fwd" type="button" disabled title="Forward one frame (right arrow)">frame &#9654;</button>
+      <label>Speed
+        <select id="speed">
+          <option value="0.1">0.1x</option>
+          <option value="0.25">0.25x</option>
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="2">2x</option>
+          <option value="4">4x</option>
+        </select>
+      </label>
+      <label class="toggle"><input id="boxes" type="checkbox" checked> Hit areas</label>
+      <span id="clock" class="clock"></span>
+    </div>
+    <p class="keys">Space plays and pauses. Left and right arrows step one frame, with Shift ten. Home and End jump to the start and finish. Click or drag the timeline to scrub.</p>
+    <ul class="legend">
+      <li><b class="k startup"></b>attack starting</li>
+      <li><b class="k active"></b>attack can hit</li>
+      <li><b class="k recovery"></b>recovering</li>
+      <li><b class="k guard"></b>block (high or low)</li>
+      <li><b class="k stun"></b>hitstun</li>
+    </ul>
+  </section>
+
+  <section class="panel p1" aria-label="Fighter 2 decisions">
+    <h2><i></i><span id="name1">Fighter 2</span></h2>
+    <p class="stats" id="stats1"></p>
+    <ol class="decisions" id="decisions1"></ol>
+  </section>
+</main>
+
+<script>
+  // Browsers refuse to load the page's scripts and the engine straight from disk.
+  if (location.protocol === 'file:') {
+    document.getElementById('error').textContent =
+      'This page has to be served over HTTP. In the viewer folder run: python3 -m http.server 8000, then open http://localhost:8000';
+  }
+</script>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
