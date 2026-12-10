@@ -2,6 +2,7 @@
 // loaded (see replay.js), so playback and scrubbing only read stored frames.
 import { loadEngine, simulate, H, F, HEADER_LEN, FIGHTER_LEN, PHASE, STATUS, MOVES } from './replay.js';
 import { loadSkin, pickCell, drawCell } from './skins.js';
+import { poseFor, drawRig } from './rig.js';
 
 const $ = (id) => document.getElementById(id);
 const W = 1000;
@@ -104,12 +105,13 @@ function loadLog(text, label) {
 
   // Sprites are optional and arrive a moment later; rectangles show until then.
   skins = [null, null];
-  $('sprites-toggle').hidden = true;
+  $('look-sprites').hidden = true;
+  if ($('look').value === 'sprites') $('look').value = 'drawn';
   const current = match;
   Promise.all(log.characters.map(loadSkin)).then((found) => {
     if (match !== current) return;
     skins = found;
-    $('sprites-toggle').hidden = !found.some(Boolean);
+    $('look-sprites').hidden = !found.some(Boolean);
     $('credit').textContent = [...new Set(found.filter(Boolean).map((k) => k.def.credit).filter(Boolean))].join(' · ');
     drawnFrame = -1;
   });
@@ -170,7 +172,7 @@ $('play').addEventListener('click', () => setPlaying(!playing));
 $('back').addEventListener('click', () => { setPlaying(false); seek(Math.floor(pos) - 1); });
 $('fwd').addEventListener('click', () => { setPlaying(false); seek(Math.floor(pos) + 1); });
 $('boxes').addEventListener('change', () => { drawnFrame = -1; });
-$('sprites').addEventListener('change', () => { drawnFrame = -1; });
+$('look').addEventListener('change', () => { drawnFrame = -1; });
 
 window.addEventListener('keydown', (e) => {
   if (!match || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -334,11 +336,10 @@ function progress(i, frame, key) {
   return spent / Math.max(1, spent + left);
 }
 
-// The sprite cell for fighter i on this frame, or null to draw a rectangle.
-function spriteCell(i, frame) {
-  const skin = skins[i];
-  if (!skin || !$('sprites').checked) return null;
-  const info = { tick: frame };
+// Fighter i's state by name, with how far through it the fighter is. Both
+// the drawn figures and the sprite skins are posed from this.
+function fighterState(i, frame) {
+  const info = { tick: frame, airborne: f(i, F.airborne) === 1 };
   let state;
   const guard = f(i, F.guard);
   switch (f(i, F.status)) {
@@ -369,7 +370,37 @@ function spriteCell(i, frame) {
       else if (f(i, F.walking) < 0) state = 'walk_back';
       else state = 'idle';
   }
+  return { state, info };
+}
+
+// The sprite cell for fighter i on this frame, or null if sprites are off
+// or its character has no skin.
+function spriteCell(i, frame) {
+  const skin = skins[i];
+  if (!skin || $('look').value !== 'sprites') return null;
+  const { state, info } = fighterState(i, frame);
   return pickCell(skin.def, state, info);
+}
+
+// Draws fighter i as a jointed figure.
+function drawFigure(i, frame, x, feet, scale) {
+  const { state, info } = fighterState(i, frame);
+  const stand = match.standHeights[i];
+  if (info.phase) {
+    info.target = {
+      x: (f(i, F.halfWidth) + f(i, F.reach)) / stand,
+      lo: f(i, F.hitLo) / stand,
+      hi: f(i, F.hitHi) / stand,
+    };
+  }
+  // A white flash for the first frames after being hit.
+  let flash = 0;
+  if (state === 'hitstun' || state === 'knockdown_air') flash = Math.max(0, 0.8 - (info.progress || 0) * 4);
+  if (state === 'knockdown_air') {
+    for (const e of match.hits) if (e.attacker !== i && frame - e.frame >= 0 && frame - e.frame < 5) flash = 0.8;
+  }
+  const shake = state === 'hitstun' && info.progress < 0.3 ? (frame % 2 ? 2 : -2) : 0;
+  drawRig(ctx, poseFor(state, info), x + shake, feet, stand * scale, f(i, F.facing), { color: COLORS[i], flash, tick: frame + i * 20 });
 }
 
 function drawFighter(i, scale, showBoxes, frame) {
@@ -395,7 +426,14 @@ function drawFighter(i, scale, showBoxes, frame) {
   let top = -hgt; // where the label goes
 
   const cell = spriteCell(i, frame);
-  if (cell) {
+  const drawn = !cell && $('look').value === 'drawn';
+  if (drawn) {
+    ctx.restore();
+    drawFigure(i, frame, x, feet, scale);
+    ctx.save();
+    ctx.translate(x, feet);
+    if (status === STATUS.knockdown && !airborne) top = -hw * 1.1;
+  } else if (cell) {
     // The sprite stands in for the rectangle. Height always uses the
     // standing size: the art itself shows crouching.
     ctx.restore();
@@ -445,7 +483,7 @@ function drawFighter(i, scale, showBoxes, frame) {
   }
   if (!(status === STATUS.knockdown && !airborne)) {
     const guard = f(i, F.guard);
-    if (guard && !cell) {
+    if (guard && !cell && !drawn) {
       const stunned = status === STATUS.blockstun;
       const gx = facing * (hw + 9);
       const [g0, g1] = guard === 1 ? [-hgt - 4, -hgt * 0.42] : [-hgt * 0.62, 0];
@@ -471,7 +509,7 @@ function drawFighter(i, scale, showBoxes, frame) {
       } else if (phase === 1) {
         ctx.fillStyle = f(i, F.hasHit) ? color : '#fff3c4';
         // Lighter over a sprite, so the art stays visible underneath.
-        ctx.globalAlpha = cell ? 0.4 : f(i, F.hasHit) ? 0.45 : 0.9;
+        ctx.globalAlpha = cell || drawn ? 0.3 : f(i, F.hasHit) ? 0.45 : 0.9;
         ctx.fillRect(rx, by, Math.abs(bw), bh);
         ctx.globalAlpha = 1;
         ctx.strokeStyle = '#ffffff';

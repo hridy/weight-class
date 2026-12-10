@@ -50,7 +50,13 @@
         </select>
       </label>
       <label class="toggle"><input id="boxes" type="checkbox" checked> Hit areas</label>
-      <label class="toggle" id="sprites-toggle" hidden><input id="sprites" type="checkbox" checked> Sprites</label>
+      <label>Fighters
+        <select id="look">
+          <option value="drawn" selected>Drawn</option>
+          <option value="sprites" id="look-sprites" hidden>Pixel sprites</option>
+          <option value="boxes">Boxes</option>
+        </select>
+      </label>
       <span id="clock" class="clock"></span>
     </div>
     <p class="keys">Space plays and pauses. Left and right arrows step one frame, with Shift ten. Home and End jump to the start and finish. Click or drag the timeline to scrub.</p>

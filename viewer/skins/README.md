@@ -3,9 +3,9 @@
 A skin for a character lives in `skins/<character>/`: one or two sprite
 sheets and a `skin.json` that maps engine states to cells in the sheet. The
 format and the list of state names are at the top of
-[`../skins.js`](../skins.js). A character with no skin is drawn as a
-rectangle. When a skin is present, a "Sprites" toggle appears next to
-"Hit areas".
+[`../skins.js`](../skins.js). When a skin is present, "Pixel sprites"
+appears in the viewer's "Fighters" menu. The default look is the figures
+drawn in code by `../rig.js`, which need no art files.
 
 A skin is only a costume. The engine's boxes decide what hits, and they do
 not line up exactly with the art, so leave "Hit areas" on when you care about

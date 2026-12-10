@@ -27,12 +27,17 @@ To open a log by address, add `?log=`, for example
 
 ## What you see
 
-- The two fighters as rectangles. A dashed box in front of a fighter is an
-  attack starting up, a solid bright box is an attack that can hit right now,
-  and a dotted box with a faded body is recovery. A pale bar in front of a
-  fighter is a block, placed high or low. Stripes mean hitstun, and a fighter
-  lying flat is knocked down. The text above each fighter names its state and
-  the frames left in it.
+- The two fighters, drawn in code as jointed figures (`rig.js`). Each engine
+  state has its own pose, and during an attack the striking hand or foot
+  lands on the far edge of the engine's hit area, so what you see reaching is
+  what the engine tests. The text above each fighter names its state and the
+  frames left in it.
+- Hit areas, when the toggle is on: a dashed box is an attack starting up, a
+  solid box is an attack that can hit right now, and a dotted box is
+  recovery.
+- The "Fighters" menu switches the look: "Drawn" (the default), "Pixel
+  sprites" when a skin exists for the character, or plain "Boxes", which
+  show the engine's body rectangle exactly.
 - Health bars, round wins, the round timer, and a banner between rounds.
 - A timeline of the whole match. Fighter 1's hits point up and fighter 2's
   point down, blocked hits are short, and dots on the edges mark decisions
@@ -42,8 +47,7 @@ To open a log by address, add `?log=`, for example
   the thinking text if there was any. A decision shows as "still deciding"
   between those two frames.
 
-Fighters are rectangles unless a sprite skin exists for their character; see
-[skins/README.md](skins/README.md).
+Sprite skins are described in [skins/README.md](skins/README.md).
 
 Keys: Space plays and pauses, the left and right arrows step one frame (ten
 with Shift), Home and End jump to the start and finish.
@@ -84,7 +88,8 @@ prints both hashes, and exits with an error if they differ.
 | `wasm/` | A small Rust crate that wraps the engine for the browser. It has no dependencies besides the engine and does not use wasm-bindgen. |
 | `replay.js` | Loads the engine and re-simulates a log, keeping the state after every frame. |
 | `viewer.js` | Drawing, playback controls and the decision panels. |
-| `skins.js`, `skins/` | Optional sprite skins that replace the rectangles. |
+| `rig.js` | The jointed figures: poses for every state and the code that draws them. |
+| `skins.js`, `skins/` | Optional pixel sprite skins. |
 | `verify.mjs` | The command-line hash check. |
 | `index.html`, `style.css` | The page. |
 
