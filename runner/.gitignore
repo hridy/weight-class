@@ -1,1 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+replays/
+data/
+fighters/*/adapter/
 ladder/
