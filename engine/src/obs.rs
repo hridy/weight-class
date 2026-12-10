@@ -40,6 +40,17 @@ pub struct SeenFighter {
     pub wall_behind: i32,
 }
 
+/// A shot in flight, measured against the fighter it is flying at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SeenProjectile {
+    /// Distance from the front of the shot to the target's near edge.
+    pub gap: i32,
+    /// Frames until it reaches the target.
+    pub eta: u32,
+    /// True once it has flown past the target (for example under a jump).
+    pub passed: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Observation {
     pub frame: u32,
@@ -52,6 +63,10 @@ pub struct Observation {
     /// Distance between the two fighters' nearest edges. A move connects
     /// when this is at most the move's range.
     pub gap: i32,
+    /// The viewer's own shot, if one is in flight.
+    pub your_projectile: Option<SeenProjectile>,
+    /// The opponent's shot, if one is in flight.
+    pub opp_projectile: Option<SeenProjectile>,
     /// The viewer's most recent actions, oldest first.
     pub your_last_actions: Vec<Action>,
 }
@@ -94,6 +109,16 @@ fn see(fight: &Fight, i: usize) -> SeenFighter {
     }
 }
 
+fn see_projectile(fight: &Fight, owner: usize) -> Option<SeenProjectile> {
+    let p = fight.projectiles[owner]?;
+    let pd = fight.chars[owner].projectile?;
+    let target = 1 - owner;
+    let widths = pd.half_width + fight.chars[target].half_width;
+    let ahead = (fight.fighters[target].x - p.x) * p.vx.signum();
+    let gap = (ahead - widths).max(0);
+    Some(SeenProjectile { gap, eta: (gap as u32).div_ceil(pd.speed.max(1) as u32), passed: ahead < -widths })
+}
+
 pub fn observe(fight: &Fight, who: usize, last_actions: &[Action]) -> Observation {
     Observation {
         frame: fight.frame,
@@ -104,6 +129,8 @@ pub fn observe(fight: &Fight, who: usize, last_actions: &[Action]) -> Observatio
         you: see(fight, who),
         opp: see(fight, 1 - who),
         gap: fight.gap(),
+        your_projectile: see_projectile(fight, who),
+        opp_projectile: see_projectile(fight, 1 - who),
         your_last_actions: last_actions.to_vec(),
     }
 }
@@ -164,6 +191,21 @@ impl Observation {
             self.you.wall_behind,
             self.opp.wall_behind,
         );
+        // Shot lines appear only while a shot is in flight.
+        if let Some(p) = self.opp_projectile {
+            if p.passed {
+                s.push_str("\nopp shot: passed you");
+            } else {
+                s.push_str(&format!("\nopp shot: gap {}, reaches you in {}f", p.gap, p.eta));
+            }
+        }
+        if let Some(p) = self.your_projectile {
+            if p.passed {
+                s.push_str("\nyour shot: passed opp");
+            } else {
+                s.push_str(&format!("\nyour shot: gap {}, reaches opp in {}f", p.gap, p.eta));
+            }
+        }
         if !self.your_last_actions.is_empty() {
             let names: Vec<&str> = self.your_last_actions.iter().map(|a| a.name()).collect();
             s.push_str(&format!("\nyour last actions: {}", names.join(", ")));
@@ -190,24 +232,57 @@ pub fn rules_text(c: &CharacterDef, base_latency: u32, frames_per_token: u32) ->
         c.jump_vx * (2 * c.jump_vy / c.gravity)
     ));
     s.push_str("\nMoves (startup = frames before it can hit, recovery = frames stuck afterwards):\n");
+    s.push_str(&move_table(c));
+    s.push_str("- throw only works on a standing or attacking opponent on the ground, not one who is airborne or stunned.\n");
+    s.push_str("- low_kick misses an airborne opponent. A knocked-down opponent cannot be hit.\n");
+    let names: Vec<&str> = Action::ALL.iter().map(|a| a.name()).collect();
+    s.push_str(&format!("\nActions: {}\n", names.join(", ")));
+    s.push_str("Movement and blocks are held until your next action. Attacks and jumps happen once, as soon as your fighter is able to act.\n");
+    s
+}
+
+fn move_table(c: &CharacterDef) -> String {
+    let mut s = String::new();
     for id in MoveId::ALL {
         let m = c.mv(id);
+        if let (MoveId::Special, Some(p)) = (id, c.projectile) {
+            s.push_str(&format!(
+                "- special: fires a shot that flies {} per frame for up to {}. damage {}, startup {}f, recovery {}f, blocked by either block. It can be jumped over. One shot at a time.\n",
+                p.speed,
+                p.speed * p.lifetime as i32,
+                p.damage,
+                m.startup,
+                m.active + m.recovery,
+            ));
+            continue;
+        }
         let name = if id == MoveId::AirKick { "any attack while airborne" } else { id.name() };
+        let lunge = if m.advance != 0 { format!(" (lunges, reaching up to {})", m.reach()) } else { String::new() };
         s.push_str(&format!(
-            "- {}: damage {}, range {}, startup {}f, recovery {}f, {}{}\n",
+            "- {}: damage {}, range {}{}, startup {}f, recovery {}f, {}{}\n",
             name,
             m.damage,
             m.range,
+            if c.name == "brawler" { String::new() } else { lunge },
             m.startup,
             m.active + m.recovery,
             m.guard.describe(),
             if m.knockdown { ", knocks down" } else { "" },
         ));
     }
-    s.push_str("- throw only works on a standing or attacking opponent on the ground, not one who is airborne or stunned.\n");
-    s.push_str("- low_kick misses an airborne opponent. A knocked-down opponent cannot be hit.\n");
-    let names: Vec<&str> = Action::ALL.iter().map(|a| a.name()).collect();
-    s.push_str(&format!("\nActions: {}\n", names.join(", ")));
-    s.push_str("Movement and blocks are held until your next action. Attacks and jumps happen once, as soon as your fighter is able to act.\n");
+    s
+}
+
+/// [`rules_text`] for a fighter, plus the opponent's move table when the
+/// opponent is a different character.
+pub fn rules_text_vs(c: &CharacterDef, opp: &CharacterDef, base_latency: u32, frames_per_token: u32) -> String {
+    let mut s = rules_text(c, base_latency, frames_per_token);
+    if c.name != opp.name {
+        s.push_str(&format!(
+            "\nYou are the {} ({} hp). Your opponent is the {} ({} hp, walk_forward {}, walk_back {}). Its moves:\n",
+            c.name, c.max_hp, opp.name, opp.max_hp, opp.walk_fwd, opp.walk_back
+        ));
+        s.push_str(&move_table(opp));
+    }
     s
 }

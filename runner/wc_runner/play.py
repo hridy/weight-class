@@ -4,6 +4,10 @@
 
 Each side is either a fighter file (a model plus a prompt) or a built-in
 scripted bot: `rule`, `rule:N` (N tokens per decision) or `random`.
+
+Characters: brawler, duelist, grappler, slinger. A fighter file may name its
+character ("character": "slinger"); `--c1` and `--c2` override that. The
+default is the brawler.
 """
 
 import argparse
@@ -31,6 +35,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--p1", required=True, help="fighter file, or rule / rule:N / random")
     ap.add_argument("--p2", required=True, help="fighter file, or rule / rule:N / random")
+    ap.add_argument("--c1", help="fighter 0's character (default: the fighter file's, else brawler)")
+    ap.add_argument("--c2", help="fighter 1's character")
     ap.add_argument("--seed", type=int, default=1, help="fixes every random choice in the match")
     ap.add_argument("--out", help="where to write the replay log (JSON)")
     ap.add_argument("--device", help="cuda, mps or cpu (default: best available)")
@@ -49,6 +55,8 @@ def main(argv=None):
         "rounds_to_win": args.rounds_to_win,
         "base_latency": args.base_latency,
         "frames_per_token": args.frames_per_token,
+        "c1": args.c1 or (sides[0][1] or {}).get("character"),
+        "c2": args.c2 or (sides[1][1] or {}).get("character"),
     }
 
     with FightServer(sides[0][0], sides[1][0], seed=args.seed, out=args.out, options=options) as server:
@@ -62,7 +70,7 @@ def main(argv=None):
             lm = LoadedModel.get(config["model"], args.device)
             brains[i] = Brain(
                 lm,
-                server.hello["rules"],
+                server.hello["rules"][i],
                 server.hello["actions"],
                 prompt=config.get("prompt", ""),
                 think_tokens=config.get("think_tokens", 0),
@@ -93,6 +101,8 @@ def main(argv=None):
 
     wall = time.perf_counter() - started
     names = [c["name"] if c else spec for spec, c in sides]
+    characters = server.hello["characters"]
+    print(f"fighter 0 played the {characters[0]}, fighter 1 the {characters[1]}")
     winner = result["winner"]
     print()
     print("draw" if winner is None else f"winner: fighter {winner} ({names[winner]})")
@@ -109,6 +119,7 @@ def main(argv=None):
     if args.out:
         meta = {
             "seed": args.seed,
+            "characters": characters,
             "fighters": [c if c else {"name": spec, "bot": spec} for spec, c in sides],
             "result": result,
         }
