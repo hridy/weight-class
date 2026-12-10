@@ -46,6 +46,7 @@ A Rust library with no dependencies and integer-only maths.
 | `src/bots.rs` | Scripted test fighters. |
 | `src/replay.rs` | Re-run a logged match, and write a match log as JSON. |
 | `src/bin/fight_server.rs` | Runs a match and asks another process for each decision. |
+| `src/bin/dataset.rs` | Writes training examples from scripted-bot fights. |
 
 Match format: health bars, best of 3 rounds, 60 second rounds, one flat stage.
 
@@ -83,6 +84,28 @@ Each side is a fighter file or a scripted bot (`rule`, `rule:N`, `random`). The
 first run downloads the model (about 4 GB for Qwen3 1.7B, Apache 2.0). It uses
 a GPU when one is present and falls back to the CPU, where a decision takes
 about a second.
+
+### Training a fighter
+
+The unmodified base model does not play: it picks the same action every time,
+whatever the prompt says. The skill comes from the adapter.
+
+```
+cd engine && cargo run --release --bin dataset -- --matches 40 --out ../runner/data/rule.jsonl
+cd ../runner && pip install -r requirements.txt
+python -m wc_runner.train --data data/rule.jsonl --out fighters/imitator --steps 300
+python -m wc_runner.play --p1 fighters/imitator/fighter.json --p2 fighters/base.json
+```
+
+`dataset` records what the scripted bot read and chose. `train` fits a LoRA
+adapter that imitates it and writes `fighters/imitator/` with the adapter
+(safetensors, about 40 MB) and a `fighter.json`. Imitating the bot is only a
+starting point: better data, such as fights your fighter won, makes a better
+fighter.
+
+In a first test on the smaller Qwen3 0.6B, 200 training steps (25 minutes on a
+4-core CPU) were enough for the trained fighter to beat its own base model 2-0
+in both matches played, and to take 1 match of 3 from the bot it imitates.
 
 ## Try the engine
 
